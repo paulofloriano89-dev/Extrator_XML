@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Extrator de Logística NF-e</title>
+    <!-- SheetJS para gerar o arquivo Excel -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 30px 15px;
+        }
+
+        .container {
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 28px;
+            width: 100%;
+            max-width: 1200px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 22px;
+            margin-bottom: 6px;
+            color: #34d399;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 13px;
+            margin-bottom: 24px;
+        }
+
+        /* Área de Upload Drag & Drop */
+        .drop-zone {
+            border: 2px dashed #475569;
+            background-color: #0f172a;
+            border-radius: 8px;
+            padding: 30px 20px;
+            text-align: center;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            margin-bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .drop-zone:hover, .drop-zone.active {
+            border-color: #10b981;
+            background-color: #1e293b;
+        }
+        .drop-zone input[type="file"] {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .drop-icon {
+            width: 44px !important;
+            height: 44px !important;
+            stroke: #34d399;
+            margin-bottom: 10px;
+            pointer-events: none;
+        }
+
+        .file-name {
+            font-weight: 600;
+            color: #e2e8f0;
+            font-size: 15px;
+            pointer-events: none;
+        }
+        .file-hint {
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 4px;
+            pointer-events: none;
+        }
+
+        /* Card de Resumo das Somas */
+        .summary-card {
+            background-color: #0f172a;
+            border: 1px solid #10b981;
+            border-radius: 8px;
+            padding: 16px 20px;
+            margin-bottom: 20px;
+        }
+        .summary-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #34d399;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 10px;
+        }
+        .summary-item {
+            background-color: #1e293b;
+            padding: 10px 14px;
+            border-radius: 6px;
+            border: 1px solid #334155;
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+        }
+        .summary-item span.code {
+            color: #94a3b8;
+            font-weight: 600;
+        }
+        .summary-item span.total {
+            color: #38bdf8;
+            font-weight: 700;
+        }
+
+        /* Painel de Ações / Botões */
+        .actions-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            font-weight: 600;
+            padding: 10px 18px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-excel {
+            background-color: #059669;
+            color: white;
+        }
+        .btn-excel:hover {
+            background-color: #10b981;
+        }
+        .btn-copy {
+            background-color: #0284c7;
+            color: white;
+        }
+        .btn-copy:hover {
+            background-color: #38bdf8;
+        }
+
+        /* Tabela Estilo Planilha */
+        .table-wrapper {
+            overflow-x: auto;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            background-color: #0f172a;
+            margin-bottom: 20px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 13px;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        th {
+            background-color: #1e293b;
+            color: #f1f5f9;
+            padding: 10px 14px;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            border: 1px solid #334155;
+            user-select: none;
+        }
+        td {
+            padding: 9px 14px;
+            border: 1px solid #334155;
+            white-space: nowrap;
+            cursor: text;
+        }
+        tr:nth-child(even) {
+            background-color: #1e293b;
+        }
+        tr:hover {
+            background-color: #334155;
+        }
+        tr.total-row {
+            background-color: #0f172a;
+            font-weight: 700;
+            color: #34d399;
+        }
+        tr.total-row td {
+            border-top: 2px solid #10b981;
+        }
+
+        input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+            accent-color: #10b981;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background-color: #10b981;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 6px;
+            font-weight: 600;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.4);
+            display: none;
+            z-index: 100;
+        }
+
+        .footer-credits {
+            text-align: center;
+            padding-top: 14px;
+            border-top: 1px solid #334155;
+            font-size: 12px;
+            color: #64748b;
+        }
+        .footer-credits strong {
+            color: #34d399;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>📋 Painel de Extração Logística (XML NF-e)</h1>
+        <p class="subtitle">Arraste seus XMLs abaixo para consolidar dados, datas e locais automaticamente.</p>
+
+        <!-- Área de Upload -->
+        <div id="drop-zone" class="drop-zone">
+            <input type="file" id="xml-input" accept=".xml" multiple />
+            <svg class="drop-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path>
+            </svg>
+            <p class="file-name" id="file-name">Arraste seus XMLs aqui ou clique para selecionar</p>
+            <p class="file-hint">Suporta múltiplos arquivos simultaneamente</p>
+        </div>
+
+        <!-- Painel de Somatório por Produto -->
+        <div id="summary-container" class="summary-card hidden">
+            <div class="summary-title">
+                📊 Somatório Total de Quantidade por Produto
+            </div>
+            <div class="summary-grid" id="summary-grid"></div>
+        </div>
+
+        <!-- Barra de Botões -->
+        <div class="actions-bar hidden" id="download-container">
+            <div class="btn-group">
+                <button id="download-btn" class="btn btn-excel">
+                    📥 Exportar para Excel (.xlsx)
+                </button>
+                <button id="copy-selected-btn" class="btn btn-copy">
+                    📋 Copiar (Data + Base + Motorista + Placa + Qtd)
+                </button>
+            </div>
+            <span style="font-size: 12px; color: #94a3b8;">💡 Selecione a coluna DATA (Coluna A) no seu Excel e dê Ctrl+V</span>
+        </div>
+
+        <!-- Tabela -->
+        <div class="table-wrapper hidden" id="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 40px; text-align: center;">
+                            <input type="checkbox" id="select-all" checked title="Marcar/Desmarcar todos" />
+                        </th>
+                        <th>Data</th>
+                        <th>Local</th>
+                        <th>Cód. Produto</th>
+                        <th>Nome do Motorista</th>
+                        <th>Placa</th>
+                        <th>Quantidade</th>
+                        <th>Local de Retirada</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body"></tbody>
+            </table>
+        </div>
+
+        <div class="footer-credits">
+            Ferramenta desenvolvida por <strong>Paulo Floriano</strong>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast">Dados copiados para a área de transferência!</div>
+
+    <script>
+        let dadosExtraidos = [];
+        const dropZone = document.getElementById('drop-zone');
+        const xmlInput = document.getElementById('xml-input');
+
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            document.body.addEventListener(eventName, (e) => { e.preventDefault(); e.stopPropagation(); }, false);
+            dropZone.addEventListener(eventName, (e) => { e.preventDefault(); e.stopPropagation(); }, false);
+        });
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => { dropZone.classList.add('active'); }, false);
+        });
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => { dropZone.classList.remove('active'); }, false);
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const arquivos = e.dataTransfer.files;
+            if (arquivos.length) processarTodosArquivos(arquivos);
+        });
+
+        xmlInput.addEventListener('change', (e) => {
+            const arquivos = e.target.files;
+            if (arquivos.length) processarTodosArquivos(arquivos);
+        });
+
+        async function processarTodosArquivos(arquivos) {
+            dadosExtraidos = [];
+            document.getElementById('file-name').innerText = `${arquivos.length} arquivo(s) selecionado(s)`;
+
+            for (let i = 0; i < arquivos.length; i++) {
+                await lerProcessarArquivo(arquivos[i]);
+            }
+
+            if (dadosExtraidos.length > 0) {
+                dadosExtraidos.sort((a, b) => {
+                    return a["Cód. Produto"].localeCompare(b["Cód. Produto"], undefined, {numeric: true, sensitivity: 'base'});
+                });
+
+                exibirResumoProdutos(dadosExtraidos);
+                gerarTabela(dadosExtraidos);
+               
+                document.getElementById('summary-container').classList.remove('hidden');
+                document.getElementById('download-container').classList.remove('hidden');
+                document.getElementById('table-container').classList.remove('hidden');
+            } else {
+                alert("Não foi possível extrair dados válidos dos XMLs informados.");
+            }
+        }
+
+        function lerProcessarArquivo(arquivo) {
+            return new Promise((resolve) => {
+                const leitor = new FileReader();
+                leitor.onload = function(evt) {
+                    parsearNFe(evt.target.result);
+                    resolve();
+                };
+                leitor.readAsText(arquivo);
+            });
+        }
+
+        function parsearNFe(xmlTexto) {
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(xmlTexto, "text/xml");
+
+            const getTagText = (parent, tagName) => {
+                const el = parent.getElementsByTagName(tagName)[0];
+                return el ? el.textContent.trim() : '';
+            };
+
+            // 1. Data de Hoje no formato DD/MM/YYYY
+            const hoje = new Date();
+            const dia = String(hoje.getDate()).padStart(2, '0');
+            const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+            const ano = hoje.getFullYear();
+            const dataHoje = `${dia}/${mes}/${ano}`;
+
+            // 2. Descobrir UF para definir a Base (PR = ARAUCARIA, SP = PAULINIA)
+            let uf = '';
+            const retiradaNode = xmlDoc.getElementsByTagName('retirada')[0];
+            if (retiradaNode) {
+                uf = getTagText(retiradaNode, 'UF');
+            }
+            if (!uf) {
+                const emitNode = xmlDoc.getElementsByTagName('emit')[0];
+                if (emitNode) {
+                    const enderEmit = emitNode.getElementsByTagName('enderEmit')[0];
+                    if (enderEmit) uf = getTagText(enderEmit, 'UF');
+                }
+            }
+
+            let localBase = '';
+            const ufUpper = uf.toUpperCase();
+            if (ufUpper === 'PR') {
+                localBase = 'ARAUCARIA';
+            } else if (ufUpper === 'SP') {
+                localBase = 'PAULINIA';
+            } else {
+                localBase = uf ? uf : 'OUTROS';
+            }
+
+            // 3. Placa
+            let placa = '';
+            const obsConts = xmlDoc.getElementsByTagName('obsCont');
+            for (let obs of obsConts) {
+                if (obs.getAttribute('xCampo') === 'PLACA') {
+                    placa = obs.getElementsByTagName('xTexto')[0]?.textContent.trim();
+                    break;
+                }
+            }
+            const infCplText = getTagText(xmlDoc, 'infCpl');
+            if (!placa && infCplText) {
+                const matchPlaca = infCplText.match(/Veiculo\s*=\s*([A-Z0-9\-]+)/i);
+                if (matchPlaca) placa = matchPlaca[1];
+            }
+
+            // 4. Motorista
+            let motorista = '';
+            if (infCplText) {
+                const matchMoto = infCplText.match(/Motorista\s*=\s*(.*?)(?=ICMS|#|\n|$)/i);
+                if (matchMoto) {
+                    motorista = matchMoto[1].replace(/[\/-]/g, '').trim();
+                }
+            }
+
+            // 5. Local de Retirada Completo
+            let localRetirada = 'Não informado';
+            if (retiradaNode) {
+                const xLgr = getTagText(retiradaNode, 'xLgr');
+                const nro = getTagText(retiradaNode, 'nro');
+                const xMun = getTagText(retiradaNode, 'xMun');
+                const ufRet = getTagText(retiradaNode, 'UF');
+                localRetirada = `${xLgr}, ${nro} - ${xMun}/${ufRet}`;
+            }
+
+            // 6. Itens do XML
+            const itens = xmlDoc.getElementsByTagName('det');
+            for (let i = 0; i < itens.length; i++) {
+                const prodNode = itens[i].getElementsByTagName('prod')[0];
+
+                if (prodNode) {
+                    dadosExtraidos.push({
+                        "Data": dataHoje,
+                        "Local": localBase,
+                        "Cód. Produto": getTagText(prodNode, 'cProd'),
+                        "Nome do Motorista": motorista || 'Não localizado',
+                        "Placa": placa || 'Não localizada',
+                        "Quantidade": parseFloat(getTagText(prodNode, 'qCom')) || 0,
+                        "Local de Retirada": localRetirada
+                    });
+                }
+            }
+        }
+
+        function exibirResumoProdutos(dados) {
+            const resumo = {};
+            dados.forEach(item => {
+                const cod = item["Cód. Produto"];
+                const qtd = item["Quantidade"];
+                resumo[cod] = (resumo[cod] || 0) + qtd;
+            });
+
+            const summaryGrid = document.getElementById('summary-grid');
+            summaryGrid.innerHTML = '';
+
+            Object.keys(resumo).forEach(cod => {
+                const div = document.createElement('div');
+                div.className = 'summary-item';
+                div.innerHTML = `
+                    <span class="code">Prod. ${cod}</span>
+                    <span class="total">${resumo[cod].toLocaleString('pt-BR')} un</span>
+                `;
+                summaryGrid.appendChild(div);
+            });
+        }
+
+        function gerarTabela(dados) {
+            const tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+
+            let quantidadeTotalGeral = 0;
+
+            dados.forEach((dado, index) => {
+                quantidadeTotalGeral += dado["Quantidade"];
+
+                let tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="text-align: center;">
+                        <input type="checkbox" class="row-checkbox" data-index="${index}" checked />
+                    </td>
+                    <td>${dado["Data"]}</td>
+                    <td><strong style="color: #34d399;">${dado["Local"]}</strong></td>
+                    <td>${dado["Cód. Produto"]}</td>
+                    <td>${dado["Nome do Motorista"]}</td>
+                    <td>${dado["Placa"]}</td>
+                    <td>${dado["Quantidade"].toLocaleString('pt-BR')}</td>
+                    <td>${dado["Local de Retirada"]}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            let trTotal = document.createElement('tr');
+            trTotal.className = 'total-row';
+            trTotal.innerHTML = `
+                <td></td>
+                <td>-</td>
+                <td><strong>TOTAL</strong></td>
+                <td>-</td>
+                <td>-</td>
+                <td>-</td>
+                <td><strong>${quantidadeTotalGeral.toLocaleString('pt-BR')}</strong></td>
+                <td>-</td>
+            `;
+            tbody.appendChild(trTotal);
+        }
+
+        document.getElementById('select-all').addEventListener('change', function(e) {
+            const checkboxes = document.querySelectorAll('.row-checkbox');
+            checkboxes.forEach(cb => cb.checked = e.target.checked);
+        });
+
+        // Copia: DATA + BASE + MOTORISTA + PLACA + QUANTIDADE (alinhado com as colunas A, B, C, D, E do seu Excel)
+        document.getElementById('copy-selected-btn').addEventListener('click', function() {
+            const checkboxes = document.querySelectorAll('.row-checkbox:checked');
+            if (checkboxes.length === 0) {
+                alert("Marque pelo menos um item da tabela para copiar!");
+                return;
+            }
+
+            let linhasParaCopiar = [];
+
+            checkboxes.forEach(cb => {
+                const idx = cb.getAttribute('data-index');
+                const item = dadosExtraidos[idx];
+                linhasParaCopiar.push(`${item["Data"]}\t${item["Local"]}\t${item["Nome do Motorista"]}\t${item["Placa"]}\t${item["Quantidade"]}`);
+            });
+
+            const textoFinal = linhasParaCopiar.join("\n");
+           
+            navigator.clipboard.writeText(textoFinal).then(() => {
+                exibirToast("Data, Base, Motorista, Placa e Qtd copiados!");
+            }).catch(err => {
+                alert("Erro ao copiar. Tente selecionar com o mouse.");
+            });
+        });
+
+        function exibirToast(mensagem) {
+            const toast = document.getElementById('toast');
+            toast.innerText = mensagem;
+            toast.style.display = 'block';
+            setTimeout(() => {
+                toast.style.display = 'none';
+            }, 2500);
+        }
+
+        document.getElementById('download-btn').addEventListener('click', function() {
+            if (dadosExtraidos.length === 0) return;
+
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.json_to_sheet(dadosExtraidos);
+           
+            XLSX.utils.book_append_sheet(wb, ws, "Dados Extraídos");
+            XLSX.writeFile(wb, "dados_nfe_ordenados.xlsx");
+        });
+    </script>
+</body>
+</html>
